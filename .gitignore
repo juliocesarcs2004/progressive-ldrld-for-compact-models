@@ -1,0 +1,20 @@
+# Local Python environment
+.venv/
+__pycache__/
+*.py[cod]
+
+# Downloaded datasets and pretrained weights
+data/
+save/models/
+
+# Training outputs (checkpoints, TensorBoard logs, and per-run artifacts)
+save/student_model/
+save/student_tensorboards/
+artifacts/checkpoints/
+
+# Generated data and figures; keep the documentation and scripts under version control.
+artifacts/metrics/*.csv
+artifacts/figures/*
+!artifacts/metrics/.gitkeep
+!artifacts/figures/.gitkeep
+!artifacts/checkpoints/.gitkeep
