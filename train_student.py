@@ -6,10 +6,13 @@ from __future__ import print_function
 
 import os
 import argparse
+import csv
+import random
 import socket
 import time
 
 #import tensorboard_logger as tb_logger
+import numpy as np
 import torch
 import torch.optim as optim
 import torch.nn as nn
@@ -69,6 +72,10 @@ def parse_option():
                                                                       'correlation', 'vid', 'crd', 'kdsvd', 'fsp',
                                                                       'rkd', 'pkt', 'abound', 'factor','ReviewKD', 'nst','wsld'])
     parser.add_argument('--trial', type=str, default='1', help='trial id')
+    parser.add_argument('--seed', type=int, default=1,
+                        help='random seed used for Python, NumPy, and PyTorch')
+    parser.add_argument('--metrics_dir', type=str, default='./artifacts/metrics',
+                        help='directory for per-epoch CSV metrics')
 
     parser.add_argument('-r', '--gamma', type=float, default=1.0, help='weight for classification')
     parser.add_argument('-a', '--alpha', type=float, default=None, help='weight balance for KD')
@@ -121,6 +128,10 @@ def parse_option():
     if not os.path.isdir(opt.save_folder):
         os.makedirs(opt.save_folder)
 
+    if not os.path.isdir(opt.metrics_dir):
+        os.makedirs(opt.metrics_dir)
+    opt.metrics_path = os.path.join(opt.metrics_dir, '{}.csv'.format(opt.model_name))
+
     return opt
 
 
@@ -134,17 +145,36 @@ def get_teacher_name(model_path):
 
 
 def load_teacher(model_path, n_cls):
+    """Load an author-provided teacher checkpoint across PyTorch versions."""
     print('==> loading teacher model')
     model_t = get_teacher_name(model_path)
     model = model_dict[model_t](num_classes=n_cls)
-    model.load_state_dict(torch.load(model_path)['model'])
+    try:
+        checkpoint = torch.load(model_path, map_location='cpu', weights_only=False)
+    except TypeError:
+        # ``weights_only`` is unavailable in older PyTorch releases.
+        checkpoint = torch.load(model_path, map_location='cpu')
+    model.load_state_dict(checkpoint['model'])
     print('==> done')
     return model
+
+
+def set_seed(seed):
+    """Configure repeatable pseudo-random state for an experiment run."""
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
+    cudnn.benchmark = False
+    cudnn.deterministic = True
 
 def main():
     best_acc = 0
 
     opt = parse_option()
+    set_seed(opt.seed)
+    print('==> random seed: {}'.format(opt.seed))
 
     # tensorboard logger
     #logger = tb_logger.Logger(logdir=opt.tb_folder, flush_secs=2)
@@ -294,68 +324,113 @@ def main():
     if torch.cuda.is_available():
         module_list.cuda()
         criterion_list.cuda()
-        cudnn.benchmark = True
 
     # validate teacher accuracy
-    teacher_acc, _, _ = validate(val_loader, model_t, criterion_cls, opt)
+    teacher_acc, teacher_acc_top5, teacher_loss = validate(val_loader, model_t, criterion_cls, opt)
     #print('teacher accuracy: ', teacher_acc)
     total_time=0.0
+    metrics_fields = [
+        'epoch', 'seed', 'trial', 'method', 'dataset', 'teacher_model', 'student_model',
+        'depth_k', 'temperature', 'gamma', 'alpha', 'beta', 'learning_rate',
+        'train_top1', 'train_top5', 'train_loss', 'val_top1', 'val_top5', 'val_loss',
+        'train_time_s', 'validation_time_s', 'epoch_time_s', 'peak_gpu_memory_mb',
+        'teacher_top1', 'teacher_top5', 'teacher_loss', 'pytorch_version', 'gpu_name'
+    ]
+    gpu_name = torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'cpu'
+    print('==> writing metrics to {}'.format(opt.metrics_path))
     # routine
-    for epoch in range(1, opt.epochs + 1):
-        if opt.wram_up > 1:
-            learning_rate = adjust_learning_rate_wram_up(epoch, opt, optimizer)
-        else:
-            learning_rate = adjust_learning_rate(epoch, opt, optimizer)
-        #adjust_learning_rate(epoch, opt, optimizer)
-        #print("==> training...")
+    with open(opt.metrics_path, 'w', newline='') as metrics_file:
+        metrics_writer = csv.DictWriter(metrics_file, fieldnames=metrics_fields)
+        metrics_writer.writeheader()
+        for epoch in range(1, opt.epochs + 1):
+            if opt.wram_up > 1:
+                adjust_learning_rate_wram_up(epoch, opt, optimizer)
+            else:
+                adjust_learning_rate(epoch, opt, optimizer)
+            learning_rate = optimizer.param_groups[0]['lr']
 
-        time1 = time.time()
-        train_acc, train_loss = train(epoch, train_loader, module_list, criterion_list, optimizer, opt)
-        time2 = time.time()
-        print('epoch {}, total time {:.2f}'.format(epoch, time2 - time1))
-        total_time = total_time+ time2 - time1
+            if torch.cuda.is_available():
+                torch.cuda.reset_peak_memory_stats()
 
-        if epoch >10:
-            print('epoch {}, our_total time {:.2f}'.format(epoch, total_time/epoch))
+            epoch_start = time.time()
+            train_start = time.time()
+            train_acc, train_acc_top5, train_loss = train(
+                epoch, train_loader, module_list, criterion_list, optimizer, opt
+            )
+            train_end = time.time()
+            train_time = train_end - train_start
+            print('epoch {}, training time {:.2f}'.format(epoch, train_time))
+            total_time += train_time
 
-        #logger.log_value('train_acc', train_acc, epoch)
-        #logger.log_value('train_loss', train_loss, epoch)
+            if epoch > 10:
+                print('epoch {}, average training time {:.2f}'.format(epoch, total_time / epoch))
 
-        test_acc, tect_acc_top5, test_loss = validate(val_loader, model_s, criterion_cls, opt)
+            validation_start = time.time()
+            test_acc, test_acc_top5, test_loss = validate(val_loader, model_s, criterion_cls, opt)
+            validation_time = time.time() - validation_start
+            epoch_time = time.time() - epoch_start
+            peak_memory = (
+                torch.cuda.max_memory_allocated() / (1024 ** 2)
+                if torch.cuda.is_available() else 0.0
+            )
 
-        #logger.log_value('test_acc', test_acc, epoch)
-        #logger.log_value('test_loss', test_loss, epoch)
-        #logger.log_value('test_acc_top5', tect_acc_top5, epoch)
-
-        # save the best model
-        if test_acc > best_acc:
-            best_acc = test_acc
-            state = {
+            metrics_writer.writerow({
                 'epoch': epoch,
-                'model': model_s.state_dict(),
-                'best_acc': best_acc,
-            }
-            save_file = os.path.join(opt.save_folder, '{}_best.pth'.format(opt.model_s))
-            #print('saving the best model!')
-            torch.save(state, save_file)
-            f = open(opt.save_folder + '.txt', 'a')
-            f.write('saving the best model!\n')
-            f.close()
+                'seed': opt.seed,
+                'trial': opt.trial,
+                'method': opt.distill,
+                'dataset': opt.dataset,
+                'teacher_model': opt.model_t,
+                'student_model': opt.model_s,
+                'depth_k': opt.k,
+                'temperature': opt.kd_T,
+                'gamma': opt.gamma,
+                'alpha': opt.alpha,
+                'beta': opt.beta,
+                'learning_rate': learning_rate,
+                'train_top1': train_acc,
+                'train_top5': train_acc_top5,
+                'train_loss': train_loss,
+                'val_top1': test_acc,
+                'val_top5': test_acc_top5,
+                'val_loss': test_loss,
+                'train_time_s': train_time,
+                'validation_time_s': validation_time,
+                'epoch_time_s': epoch_time,
+                'peak_gpu_memory_mb': peak_memory,
+                'teacher_top1': teacher_acc,
+                'teacher_top5': teacher_acc_top5,
+                'teacher_loss': teacher_loss,
+                'pytorch_version': torch.__version__,
+                'gpu_name': gpu_name,
+            })
+            metrics_file.flush()
 
-        f = open(opt.save_folder + '.txt', 'a')
-        f.write('best accuracy: %0.2f\n' % best_acc)
-        f.close()
+            # save the best model
+            if test_acc > best_acc:
+                best_acc = test_acc
+                state = {
+                    'epoch': epoch,
+                    'model': model_s.state_dict(),
+                    'best_acc': best_acc,
+                }
+                save_file = os.path.join(opt.save_folder, '{}_best.pth'.format(opt.model_s))
+                torch.save(state, save_file)
+                with open(opt.save_folder + '.txt', 'a') as log_file:
+                    log_file.write('saving the best model!\n')
 
-        # regular saving
-        if epoch % opt.save_freq == 0:
-            #print('==> Saving...')
-            state = {
-                'epoch': epoch,
-                'model': model_s.state_dict(),
-                'accuracy': test_acc,
-            }
-            save_file = os.path.join(opt.save_folder, 'ckpt_epoch_{epoch}.pth'.format(epoch=epoch))
-            torch.save(state, save_file)
+            with open(opt.save_folder + '.txt', 'a') as log_file:
+                log_file.write('best accuracy: %0.2f\n' % best_acc)
+
+            # regular saving
+            if epoch % opt.save_freq == 0:
+                state = {
+                    'epoch': epoch,
+                    'model': model_s.state_dict(),
+                    'accuracy': test_acc,
+                }
+                save_file = os.path.join(opt.save_folder, 'ckpt_epoch_{epoch}.pth'.format(epoch=epoch))
+                torch.save(state, save_file)
 
     # This best accuracy is only for printing purpose.
     # The results reported in the paper/README is from the last epoch. 

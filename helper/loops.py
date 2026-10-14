@@ -233,7 +233,7 @@ def train_distill(epoch, train_loader, module_list, criterion_list, optimizer, o
 
     print(' * Acc@1 {top1.avg:.3f} Acc@5 {top5.avg:.3f}'.format(top1=top1, top5=top5))
 
-    return top1.avg, losses.avg
+    return top1.avg, top5.avg, losses.avg
 
 
 def validate(val_loader, model, criterion, opt):

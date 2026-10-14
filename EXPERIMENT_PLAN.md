@@ -35,7 +35,7 @@ Após instalar as dependências e baixar o checkpoint do professor:
   --distill ldrld \
   --model_s resnet8x4 \
   -r 1.0 -a 10.5 -b 7.0 --k 7 --kd_T 4 \
-  --trial 1
+  --seed 1 --trial ldrld_fixed_seed1
 ```
 
 ## Estrutura de artefatos

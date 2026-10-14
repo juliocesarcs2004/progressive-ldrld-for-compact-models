@@ -41,6 +41,27 @@ CUDA_VISIBLE_DEVICES=1 python train_student.py --path_t ./save/models/resnet32x4
     
     --kd_T: the temperature coefficient
 
+## Reproducible experiments
+
+This project records one CSV file per training run under
+`artifacts/metrics/`. Each row contains the epoch, configured seed,
+hyperparameters, train and validation metrics, epoch timing, and peak GPU
+memory usage.
+
+For the CIFAR-100 ResNet32x4 -> ResNet8x4 LDRLD baseline used in this
+project, run:
+
+```
+python train_student.py --path_t ./save/models/resnet32x4_vanilla/ckpt_epoch_240.pth \
+  --distill ldrld --model_s resnet8x4 -r 1.0 -a 10.5 -b 7.0 \
+  --k 7 --kd_T 4 --seed 1 --trial ldrld_fixed_seed1
+```
+
+Use a distinct `--seed` and `--trial` for every run. The teacher checkpoint
+must come from the official source linked above; compatibility with current
+PyTorch versions requires loading this trusted checkpoint with
+`weights_only=False`.
+
 ## Citation
 If you find this repo useful for your research, please consider citing the paper:
 ```
