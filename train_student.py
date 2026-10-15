@@ -117,8 +117,12 @@ def parse_option():
 
     opt.model_t = get_teacher_name(opt.path_t)
 
-    opt.model_name = 'S:{}_T:{}_{}_{}_r:{}_a:{}_b:{}_b:{}_{}'.format(opt.model_s, opt.model_t, opt.dataset, opt.distill,
-                                                                opt.gamma, opt.alpha, opt.beta,  opt.k,opt.trial)
+    # Use a filesystem-safe name because this identifier becomes part of
+    # TensorBoard, checkpoint, log and CSV paths (Kaggle rejects ':' in files).
+    opt.model_name = 'S-{}_T-{}_{}_{}_r-{}_a-{}_b-{}_k-{}_{}'.format(
+        opt.model_s, opt.model_t, opt.dataset, opt.distill,
+        opt.gamma, opt.alpha, opt.beta, opt.k, opt.trial
+    )
 
     opt.tb_folder = os.path.join(opt.tb_path, opt.model_name)
     if not os.path.isdir(opt.tb_folder):
@@ -337,6 +341,11 @@ def main():
         'teacher_top1', 'teacher_top5', 'teacher_loss', 'pytorch_version', 'gpu_name'
     ]
     gpu_name = torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'cpu'
+
+    def scalar(value):
+        """Convert scalar tensors to plain numbers for a tabular CSV."""
+        return value.item() if torch.is_tensor(value) else value
+
     print('==> writing metrics to {}'.format(opt.metrics_path))
     # routine
     with open(opt.metrics_path, 'w', newline='') as metrics_file:
@@ -388,19 +397,19 @@ def main():
                 'alpha': opt.alpha,
                 'beta': opt.beta,
                 'learning_rate': learning_rate,
-                'train_top1': train_acc,
-                'train_top5': train_acc_top5,
-                'train_loss': train_loss,
-                'val_top1': test_acc,
-                'val_top5': test_acc_top5,
-                'val_loss': test_loss,
+                'train_top1': scalar(train_acc),
+                'train_top5': scalar(train_acc_top5),
+                'train_loss': scalar(train_loss),
+                'val_top1': scalar(test_acc),
+                'val_top5': scalar(test_acc_top5),
+                'val_loss': scalar(test_loss),
                 'train_time_s': train_time,
                 'validation_time_s': validation_time,
                 'epoch_time_s': epoch_time,
                 'peak_gpu_memory_mb': peak_memory,
-                'teacher_top1': teacher_acc,
-                'teacher_top5': teacher_acc_top5,
-                'teacher_loss': teacher_loss,
+                'teacher_top1': scalar(teacher_acc),
+                'teacher_top5': scalar(teacher_acc_top5),
+                'teacher_loss': scalar(teacher_loss),
                 'pytorch_version': torch.__version__,
                 'gpu_name': gpu_name,
             })
