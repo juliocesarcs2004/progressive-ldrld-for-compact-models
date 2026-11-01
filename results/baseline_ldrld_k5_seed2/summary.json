@@ -1,0 +1,17 @@
+{
+  "experiment": "LDRLD fixed baseline",
+  "trial": "baseline_ldrld_k5_seed2",
+  "dataset": "cifar100",
+  "teacher_model": "resnet32x4",
+  "student_model": "resnet8x4",
+  "depth_k": 5,
+  "seed": 2,
+  "epochs": 240,
+  "final_val_top1": 77.13999938964844,
+  "final_val_top5": 94.5999984741211,
+  "best_val_top1": 77.43000030517578,
+  "best_epoch": 184,
+  "pytorch_version": "2.11.0+cu128",
+  "gpu_name": "Tesla T4",
+  "source_commit": "2e3c59ad9ba78d8a095cf0f1fe6ab0aa5273ffbf"
+}
