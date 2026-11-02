@@ -1,0 +1,40 @@
+{
+  "experiment": "LDRLD progressive",
+  "trial": "progressive_ldrld_k3-5-7_seed3",
+  "dataset": "cifar100",
+  "teacher_model": "resnet32x4",
+  "student_model": "resnet8x4",
+  "depth_schedule": [
+    {
+      "epochs": [
+        1,
+        80
+      ],
+      "k": 3
+    },
+    {
+      "epochs": [
+        81,
+        160
+      ],
+      "k": 5
+    },
+    {
+      "epochs": [
+        161,
+        240
+      ],
+      "k": 7
+    }
+  ],
+  "progressive_script_sha256": "8deac829218540d1ad6586b32be2d374d25d4664a0353817fbb70b12a398bd1e",
+  "seed": 3,
+  "epochs": 240,
+  "final_val_top1": 76.52999877929688,
+  "final_val_top5": 94.25,
+  "best_val_top1": 77.0,
+  "best_epoch": 229,
+  "pytorch_version": "2.11.0+cu128",
+  "gpu_name": "Tesla T4",
+  "source_commit": "0237572ad7b06d46b6b52c718ae6c5ee8b27c35a"
+}
