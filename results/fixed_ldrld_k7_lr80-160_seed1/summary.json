@@ -1,0 +1,26 @@
+{
+  "experiment": "LDRLD fixed baseline",
+  "trial": "fixed_ldrld_k7_lr80-160_seed1",
+  "dataset": "cifar100",
+  "teacher_model": "resnet32x4",
+  "student_model": "resnet8x4",
+  "depth_k": 7,
+  "seed": 1,
+  "epochs": 240,
+  "source_branch": "lr-decay-80-160",
+  "lr_decay_epochs": [
+    80,
+    160
+  ],
+  "lr_decay_rate": 0.1,
+  "base_learning_rate": 0.05,
+  "run_tag": "",
+  "warmup_epochs": 20,
+  "final_val_top1": 76.30999755859375,
+  "final_val_top5": 93.93000030517578,
+  "best_val_top1": 77.0,
+  "best_epoch": 166,
+  "pytorch_version": "2.11.0+cu128",
+  "gpu_name": "Tesla T4",
+  "source_commit": "95b83c14e236326f5efe13d9d5fa046e2a222aa5"
+}
