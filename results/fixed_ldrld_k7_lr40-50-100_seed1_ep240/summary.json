@@ -1,0 +1,27 @@
+{
+  "experiment": "LDRLD fixed k=7 with LR decays at 40, 50, 100",
+  "trial": "fixed_ldrld_k7_lr40-50-100_seed1_ep240",
+  "dataset": "cifar100",
+  "teacher_model": "resnet32x4",
+  "student_model": "resnet8x4",
+  "depth_k": 7,
+  "seed": 1,
+  "epochs": 240,
+  "source_branch": "lr-decay-80-160",
+  "lr_decay_epochs": [
+    40,
+    50,
+    100
+  ],
+  "lr_decay_rate": 0.1,
+  "base_learning_rate": 0.05,
+  "run_tag": "",
+  "warmup_epochs": 20,
+  "final_val_top1": 75.43999481201172,
+  "final_val_top5": 94.00999450683594,
+  "best_val_top1": 75.61000061035156,
+  "best_epoch": 91,
+  "pytorch_version": "2.11.0+cu128",
+  "gpu_name": "Tesla T4",
+  "source_commit": "9a6f5ad13c0ce068177331c823e51f45fecc5e6f"
+}
